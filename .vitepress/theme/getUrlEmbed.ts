@@ -39,7 +39,8 @@ async function prefetchMetaDatas() {
 
 async function getMetaTagsFromURL(url: string): Promise<MetaData> {
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    if (!response.ok) return {}
     const htmlString = await response.text()
 
     const $ = cheerio.load(htmlString)
@@ -66,20 +67,32 @@ async function getMetaTagsFromURL(url: string): Promise<MetaData> {
   }
 }
 
+function escapeHtml(value = '') {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('{', '&#123;')
+}
+
 function getUrlEmbed(url: string, meta: MetaData) {
   try {
     if (!Object.keys(meta).length) throw false
 
-    const title = meta['og:title'] || meta.title
-    const description = meta['og:description'] || meta['description']
-    const image = meta['og:image'] || ''
-    const themeColor = meta['theme-color'] || '#2e2e2e'
+    const title = escapeHtml(meta['og:title'] || meta.title)
+    const description = escapeHtml(meta['og:description'] || meta.description)
+    const imageUrl = meta['og:image']
+    const image = imageUrl && /^https:\/\//i.test(imageUrl) ? escapeHtml(imageUrl) : ''
+    const color = meta['theme-color']
+    const themeColor = /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(color) ? color : '#2e2e2e'
 
     return `
       <div>
         <a
-          href="${url}"
+          href="${escapeHtml(url)}"
           target="_blank"
+          rel="noopener noreferrer"
           class="url-embed row"
           style="--theme-color: ${themeColor}"
         >
@@ -88,7 +101,7 @@ function getUrlEmbed(url: string, meta: MetaData) {
             <div class="url-embed__desc">${description}</div>
             <div class="col"></div>
             <div class="url-embed__info">
-              <span>${url}</span>
+              <span>${escapeHtml(url)}</span>
             </div>
           </div>
           ${image ? `<div class="url-embed__image"><img src="${image}" alt="" /></div>` : ''}
